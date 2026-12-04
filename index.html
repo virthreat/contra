@@ -1,0 +1,1847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CONTRA: Operation Red Jungle</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+    <style>
+        /* Gaya khusus untuk nuansa retro 8-bit/16-bit */
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #090a0f;
+            color: #ffffff;
+            font-family: 'Press Start 2P', monospace;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            width: 100vw;
+        }
+        #game-wrapper {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            aspect-ratio: 16 / 9;
+            max-height: 75vh;
+            background: #000;
+            border: 4px solid #334155;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(220, 38, 38, 0.35), inset 0 0 20px rgba(0, 0, 0, 0.8);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            image-rendering: pixelated;
+            image-rendering: crisp-edges;
+        }
+        /* Efek garis CRT halus untuk autentisitas retro */
+        .crt-overlay {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                rgba(18, 16, 16, 0) 50%, 
+                rgba(0, 0, 0, 0.22) 50%
+            );
+            background-size: 100% 4px;
+            pointer-events: none;
+            z-index: 10;
+        }
+        /* Animasi kedip teks */
+        @keyframes blink {
+            0%, 49% { opacity: 1; }
+            50%, 100% { opacity: 0; }
+        }
+        .blink {
+            animation: blink 1s infinite;
+        }
+        /* Gaya tombol kontrol virtual */
+        .retro-btn {
+            background: linear-gradient(145deg, #334155, #1e293b);
+            border: 3px solid #64748b;
+            box-shadow: 0 4px 0 #0f172a, inset 0 2px 2px rgba(255,255,255,0.2);
+            color: #f8fafc;
+            transition: transform 0.05s, box-shadow 0.05s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        .retro-btn:active, .retro-btn.active {
+            transform: translateY(3px);
+            box-shadow: 0 1px 0 #0f172a;
+            background: #475569;
+            border-color: #ef4444;
+        }
+        .btn-fire {
+            background: linear-gradient(145deg, #dc2626, #991b1b);
+            border-color: #f87171;
+        }
+        .btn-fire:active, .btn-fire.active {
+            background: #ef4444;
+        }
+        .btn-jump {
+            background: linear-gradient(145deg, #2563eb, #1d4ed8);
+            border-color: #60a5fa;
+        }
+        .btn-jump:active, .btn-jump.active {
+            background: #3b82f6;
+        }
+    </style>
+</head>
+<body class="p-2 sm:p-4">
+
+    <!-- Header / Top Status Bar -->
+    <div class="w-full max-w-[960px] flex flex-wrap items-center justify-between gap-2 mb-2 px-2 text-[10px] sm:text-xs text-slate-300">
+        <div class="flex items-center gap-3">
+            <span class="text-red-500 font-bold tracking-wider">CONTRA</span>
+            <span id="stage-indicator" class="text-yellow-400">STAGE 1: JUNGLE</span>
+        </div>
+        <div class="flex items-center gap-2">
+            <button id="btn-sound" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-[9px] sm:text-[10px] text-emerald-400">
+                🔊 SOUND: ON
+            </button>
+            <button id="btn-pause" class="px-2 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-[9px] sm:text-[10px] text-amber-400">
+                ⏸ PAUSE (P)
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Game Canvas Wrapper -->
+    <div id="game-wrapper">
+        <canvas id="gameCanvas"></canvas>
+        <div class="crt-overlay"></div>
+
+        <!-- Main Title Screen -->
+        <div id="screen-title" class="absolute inset-0 z-20 flex flex-col items-center justify-center bg-gradient-to-b from-slate-950/90 via-red-950/80 to-slate-950/95 p-4 text-center">
+            <div class="mb-2 text-[10px] sm:text-xs text-amber-400 tracking-widest">ELITE COMMANDO UNIT</div>
+            <h1 class="text-3xl sm:text-5xl md:text-6xl font-bold text-transparent bg-clip-text bg-gradient-to-b from-yellow-300 via-orange-500 to-red-600 drop-shadow-[0_4px_0_rgba(127,29,29,1)] mb-2">
+                CONTRA
+            </h1>
+            <p class="text-[10px] sm:text-sm text-red-400 mb-6 tracking-wider">OPERATION RED JUNGLE</p>
+
+            <!-- Konami Code Badge -->
+            <div id="konami-badge" class="hidden mb-4 px-3 py-1 bg-yellow-500/20 border border-yellow-400 rounded text-[9px] sm:text-xs text-yellow-300">
+                ★ SECRET CODE ACTIVE: 30 LIVES! ★
+            </div>
+
+            <button id="btn-start" class="px-6 py-3 sm:px-8 sm:py-4 bg-gradient-to-b from-red-500 to-red-700 hover:from-red-400 hover:to-red-600 border-2 border-yellow-300 rounded-lg text-xs sm:text-base text-white shadow-[0_5px_0_#7f1d1d] active:translate-y-1 transition cursor-pointer mb-6">
+                ▶ START MISSION
+            </button>
+
+            <!-- Quick Controls Guide -->
+            <div class="bg-slate-900/90 border border-slate-700 rounded-lg p-3 max-w-md w-full text-[8px] sm:text-[10px] text-slate-300 leading-relaxed space-y-1.5">
+                <div class="text-yellow-400 mb-1">KEYBOARD CONTROLS:</div>
+                <div>[WASD / ARROWS] : Move, 8-Way Aim & Crouch</div>
+                <div>[Z / J / SPACE] : Somersault Jump</div>
+                <div>[X / K / ENTER] : Fire Weapon</div>
+                <div class="text-slate-400 pt-1 border-t border-slate-800">
+                    Tip: Shoot flying capsules for <span class="text-red-400">[S] Spread</span>, <span class="text-amber-400">[M] Machine</span>, or <span class="text-cyan-400">[L] Laser</span>!
+                </div>
+            </div>
+        </div>
+
+        <!-- Pause Screen -->
+        <div id="screen-pause" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center bg-black/75 p-4 text-center">
+            <h2 class="text-2xl sm:text-4xl text-yellow-400 mb-6">GAME PAUSED</h2>
+            <div class="flex gap-4">
+                <button id="btn-resume" class="px-5 py-3 bg-emerald-600 hover:bg-emerald-500 border-2 border-emerald-300 rounded-lg text-xs sm:text-sm text-white">
+                    RESUME
+                </button>
+                <button id="btn-restart-pause" class="px-5 py-3 bg-red-600 hover:bg-red-500 border-2 border-red-300 rounded-lg text-xs sm:text-sm text-white">
+                    RESTART
+                </button>
+            </div>
+        </div>
+
+        <!-- Game Over / Victory Screen -->
+        <div id="screen-end" class="hidden absolute inset-0 z-20 flex flex-col items-center justify-center bg-slate-950/90 p-4 text-center">
+            <h2 id="end-title" class="text-2xl sm:text-4xl font-bold text-red-500 mb-3">GAME OVER</h2>
+            <p id="end-subtitle" class="text-[10px] sm:text-xs text-slate-300 mb-6 max-w-md leading-relaxed">
+                Enemy forces successfully defended their base.
+            </p>
+            <div class="bg-slate-900 border border-slate-700 rounded-lg px-6 py-4 mb-6 space-y-2 text-xs sm:text-sm">
+                <div class="text-slate-400">FINAL SCORE: <span id="final-score" class="text-yellow-400">0</span></div>
+                <div class="text-slate-400">HIGH SCORE: <span id="final-highscore" class="text-emerald-400">0</span></div>
+            </div>
+            <button id="btn-play-again" class="px-6 py-3 bg-gradient-to-b from-amber-500 to-orange-600 hover:from-amber-400 hover:to-orange-500 border-2 border-yellow-200 rounded-lg text-xs sm:text-sm text-white shadow-[0_4px_0_#7c2d12] active:translate-y-1">
+                ↻ PLAY AGAIN
+            </button>
+        </div>
+    </div>
+
+    <!-- Virtual Gamepad Controls (Responsive for Touch & Mouse) -->
+    <div id="touch-controls" class="w-full max-w-[960px] mt-3 px-2 flex items-center justify-between gap-2">
+        <!-- Left D-Pad -->
+        <div class="grid grid-cols-3 gap-1 w-32 h-32 sm:w-36 sm:h-36">
+            <button data-key="up-left" class="retro-btn rounded-tl-lg text-xs">↖</button>
+            <button data-key="up" class="retro-btn rounded-t-lg text-sm">▲</button>
+            <button data-key="up-right" class="retro-btn rounded-tr-lg text-xs">↗</button>
+            <button data-key="left" class="retro-btn rounded-l-lg text-sm">◀</button>
+            <div class="bg-slate-900/60 border border-slate-800 rounded flex items-center justify-center text-[8px] text-slate-500">AIM</div>
+            <button data-key="right" class="retro-btn rounded-r-lg text-sm">▶</button>
+            <button data-key="down-left" class="retro-btn rounded-bl-lg text-xs">↙</button>
+            <button data-key="down" class="retro-btn rounded-b-lg text-sm">▼</button>
+            <button data-key="down-right" class="retro-btn rounded-br-lg text-xs">↘</button>
+        </div>
+
+        <!-- Center Hint (Desktop) -->
+        <div class="hidden md:flex flex-col items-center text-center text-[9px] text-slate-400 space-y-1">
+            <div>USE KEYBOARD OR VIRTUAL BUTTONS</div>
+            <div class="text-slate-500">Secret Code: ↑ ↑ ↓ ↓ ← → ← → B A on Title Screen</div>
+        </div>
+
+        <!-- Right Action Buttons (Jump & Fire) -->
+        <div class="flex items-center gap-3 sm:gap-4">
+            <button data-key="jump" class="retro-btn btn-jump w-16 h-16 sm:w-20 sm:h-20 rounded-full flex-col gap-1">
+                <span class="text-sm sm:text-base font-bold">B</span>
+                <span class="text-[8px]">JUMP</span>
+            </button>
+            <button data-key="shoot" class="retro-btn btn-fire w-16 h-16 sm:w-20 sm:h-20 rounded-full flex-col gap-1">
+                <span class="text-sm sm:text-base font-bold">A</span>
+                <span class="text-[8px]">FIRE</span>
+            </button>
+        </div>
+    </div>
+
+<script>
+/**
+ * ============================================================================
+ * KONTRA: OPERASI HUTAN MERAH
+ * Mesin Game Retro 8-bit/16-bit Side-Scrolling Run-and-Gun
+ * ============================================================================
+ */
+
+// Resolusi internal tetap untuk konsistensi piksel dan fisika permainan
+const GAME_WIDTH = 640;
+const GAME_HEIGHT = 360;
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+canvas.width = GAME_WIDTH;
+canvas.height = GAME_HEIGHT;
+
+// ============================================================================
+// 1. SISTEM AUDIO RETRO (WEB AUDIO API SYNTHESIZER)
+// ============================================================================
+class RetroAudio {
+    constructor() {
+        this.ctx = null;
+        this.enabled = true;
+        this.bgmInterval = null;
+        this.bgmStep = 0;
+        this.isBossMusic = false;
+    }
+
+    init() {
+        if (!this.ctx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioCtx();
+        }
+        if (this.ctx.state === 'suspended') {
+            this.ctx.resume();
+        }
+    }
+
+    toggle() {
+        this.enabled = !this.enabled;
+        if (!this.enabled) {
+            this.stopBGM();
+        } else if (game && game.state === 'PLAYING') {
+            this.startBGM(this.isBossMusic);
+        }
+        return this.enabled;
+    }
+
+    // Efek suara tembakan senjata
+    playShoot(weaponType) {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        if (weaponType === 'L') {
+            // Laser: sapuan frekuensi tinggi
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(1200, now);
+            osc.frequency.exponentialRampToValueAtTime(180, now + 0.14);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.14);
+        } else if (weaponType === 'S') {
+            // Spread Gun: suara ledakan menyebar
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(480, now);
+            osc.frequency.exponentialRampToValueAtTime(90, now + 0.12);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.12);
+        } else {
+            // Normal / Machine Gun
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(weaponType === 'M' ? 620 : 520, now);
+            osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+            gain.gain.setValueAtTime(0.14, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.08);
+        }
+    }
+
+    // Efek suara ledakan menggunakan White Noise
+    playExplosion(big = false) {
+        if (!this.enabled) return;
+        this.init();
+        const duration = big ? 0.45 : 0.18;
+        const bufferSize = this.ctx.sampleRate * duration;
+        const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+            data[i] = Math.random() * 2 - 1;
+        }
+
+        const noise = this.ctx.createBufferSource();
+        noise.buffer = buffer;
+
+        const filter = this.ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(big ? 450 : 800, this.ctx.currentTime);
+        filter.frequency.linearRampToValueAtTime(80, this.ctx.currentTime + duration);
+
+        const gain = this.ctx.createGain();
+        gain.gain.setValueAtTime(big ? 0.28 : 0.15, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+
+        noise.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+        noise.start();
+    }
+
+    // Efek ambil Power-Up atau 1-UP
+    playPowerUp(is1Up = false) {
+        if (!this.enabled) return;
+        this.init();
+        const notes = is1Up ? [523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5] : [440, 554.37, 659.25, 880];
+        notes.forEach((freq, idx) => {
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            const start = this.ctx.currentTime + idx * 0.06;
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, start);
+            gain.gain.setValueAtTime(0.12, start);
+            gain.gain.exponentialRampToValueAtTime(0.001, start + 0.08);
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+            osc.start(start);
+            osc.stop(start + 0.08);
+        });
+    }
+
+    // Efek lompat
+    playJump() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(160, now);
+        osc.frequency.exponentialRampToValueAtTime(420, now + 0.1);
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.1);
+    }
+
+    // Efek pemain tertembak
+    playPlayerHit() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(300, now);
+        osc.frequency.linearRampToValueAtTime(65, now + 0.35);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.35);
+    }
+
+    // Musik latar Chiptune energik ala Contra
+    startBGM(bossMode = false) {
+        this.stopBGM();
+        this.isBossMusic = bossMode;
+        if (!this.enabled) return;
+        this.init();
+        this.bgmStep = 0;
+
+        // Melodi & Bassline chiptune sederhana
+        const stageMelody = [
+            329.63, 0, 329.63, 392.00, 440.00, 0, 392.00, 329.63,
+            293.66, 0, 293.66, 329.63, 392.00, 0, 329.63, 246.94,
+            329.63, 0, 329.63, 493.88, 440.00, 392.00, 329.63, 392.00,
+            440.00, 0, 493.88, 0, 523.25, 0, 493.88, 392.00
+        ];
+        const bossMelody = [
+            146.83, 155.56, 146.83, 130.81, 146.83, 174.61, 164.81, 130.81,
+            146.83, 155.56, 146.83, 196.00, 185.00, 174.61, 155.56, 130.81
+        ];
+
+        const tempoMs = bossMode ? 125 : 145;
+        this.bgmInterval = setInterval(() => {
+            if (!this.enabled || !this.ctx || (game && game.state !== 'PLAYING')) return;
+            const seq = this.isBossMusic ? bossMelody : stageMelody;
+            const freq = seq[this.bgmStep % seq.length];
+            const bassFreq = this.isBossMusic ? 73.42 : (this.bgmStep % 8 < 4 ? 82.41 : 73.42);
+
+            const now = this.ctx.currentTime;
+            // Bass
+            if (this.bgmStep % 2 === 0) {
+                const bOsc = this.ctx.createOscillator();
+                const bGain = this.ctx.createGain();
+                bOsc.type = 'triangle';
+                bOsc.frequency.setValueAtTime(bassFreq, now);
+                bGain.gain.setValueAtTime(0.05, now);
+                bGain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                bOsc.connect(bGain);
+                bGain.connect(this.ctx.destination);
+                bOsc.start(now);
+                bOsc.stop(now + 0.12);
+            }
+            // Lead
+            if (freq > 0) {
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(freq, now);
+                gain.gain.setValueAtTime(0.035, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.11);
+            }
+            this.bgmStep++;
+        }, tempoMs);
+    }
+
+    stopBGM() {
+        if (this.bgmInterval) {
+            clearInterval(this.bgmInterval);
+            this.bgmInterval = null;
+        }
+    }
+}
+
+const audio = new RetroAudio();
+
+// ============================================================================
+// 2. INPUT MANAGER (KEYBOARD + KONAMI CODE + VIRTUAL GAMEPAD)
+// ============================================================================
+const keys = {
+    left: false,
+    right: false,
+    up: false,
+    down: false,
+    jump: false,
+    shoot: false
+};
+
+let jumpPressedJustNow = false;
+let konamiActive = false;
+const konamiSequence = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+let konamiIndex = 0;
+
+window.addEventListener('keydown', (e) => {
+    const k = e.key;
+
+    // Deteksi Konami Code di Layar Judul
+    if (game && game.state === 'TITLE') {
+        const expected = konamiSequence[konamiIndex];
+        if (k === expected || k.toLowerCase() === expected) {
+            konamiIndex++;
+            if (konamiIndex === konamiSequence.length) {
+                konamiActive = true;
+                document.getElementById('konami-badge').classList.remove('hidden');
+                audio.playPowerUp(true);
+                konamiIndex = 0;
+            }
+        } else {
+            konamiIndex = (k === 'ArrowUp') ? 1 : 0;
+        }
+        if (k === 'Enter') {
+            game.startGame();
+        }
+    }
+
+    // Toggle Pause dengan tombol P atau Escape
+    if ((k.toLowerCase() === 'p' || k === 'Escape') && game && (game.state === 'PLAYING' || game.state === 'PAUSED')) {
+        game.togglePause();
+        return;
+    }
+
+    if (k === 'ArrowLeft' || k.toLowerCase() === 'a') keys.left = true;
+    if (k === 'ArrowRight' || k.toLowerCase() === 'd') keys.right = true;
+    if (k === 'ArrowUp' || k.toLowerCase() === 'w') keys.up = true;
+    if (k === 'ArrowDown' || k.toLowerCase() === 's') keys.down = true;
+
+    if (k.toLowerCase() === 'z' || k.toLowerCase() === 'j' || k === ' ') {
+        if (!keys.jump) jumpPressedJustNow = true;
+        keys.jump = true;
+    }
+    if (k.toLowerCase() === 'x' || k.toLowerCase() === 'k' || k === 'Enter') {
+        keys.shoot = true;
+    }
+});
+
+window.addEventListener('keyup', (e) => {
+    const k = e.key;
+    if (k === 'ArrowLeft' || k.toLowerCase() === 'a') keys.left = false;
+    if (k === 'ArrowRight' || k.toLowerCase() === 'd') keys.right = false;
+    if (k === 'ArrowUp' || k.toLowerCase() === 'w') keys.up = false;
+    if (k === 'ArrowDown' || k.toLowerCase() === 's') keys.down = false;
+    if (k.toLowerCase() === 'z' || k.toLowerCase() === 'j' || k === ' ') keys.jump = false;
+    if (k.toLowerCase() === 'x' || k.toLowerCase() === 'k' || k === 'Enter') keys.shoot = false;
+});
+
+// Setup tombol sentuh & mouse di layar
+function setupVirtualControls() {
+    const buttons = document.querySelectorAll('#touch-controls button[data-key]');
+    const setControlState = (action, isPressed) => {
+        if (action === 'left') keys.left = isPressed;
+        if (action === 'right') keys.right = isPressed;
+        if (action === 'up') keys.up = isPressed;
+        if (action === 'down') keys.down = isPressed;
+        if (action === 'up-left') { keys.up = isPressed; keys.left = isPressed; }
+        if (action === 'up-right') { keys.up = isPressed; keys.right = isPressed; }
+        if (action === 'down-left') { keys.down = isPressed; keys.left = isPressed; }
+        if (action === 'down-right') { keys.down = isPressed; keys.right = isPressed; }
+        if (action === 'jump') {
+            if (isPressed && !keys.jump) jumpPressedJustNow = true;
+            keys.jump = isPressed;
+        }
+        if (action === 'shoot') keys.shoot = isPressed;
+    };
+
+    buttons.forEach(btn => {
+        const action = btn.getAttribute('data-key');
+        const press = (e) => {
+            e.preventDefault();
+            btn.classList.add('active');
+            setControlState(action, true);
+        };
+        const release = (e) => {
+            e.preventDefault();
+            btn.classList.remove('active');
+            setControlState(action, false);
+        };
+        btn.addEventListener('touchstart', press, { passive: false });
+        btn.addEventListener('touchend', release, { passive: false });
+        btn.addEventListener('touchcancel', release, { passive: false });
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('mouseup', release);
+        btn.addEventListener('mouseleave', release);
+    });
+}
+
+// ============================================================================
+// 3. ENTITAS PERMAINAN (PLAYER, PELURU, MUSUH, BOSS, POWERUP, PARTIKEL)
+// ============================================================================
+
+class Particle {
+    constructor(x, y, vx, vy, color, size, life) {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.color = color;
+        this.size = size;
+        this.life = life;
+        this.maxLife = life;
+    }
+    update() {
+        this.x += this.vx;
+        this.y += this.vy;
+        this.vy += 0.12; // gravitasi ringan
+        this.life--;
+    }
+    draw(ctx, camX) {
+        const alpha = Math.max(0, this.life / this.maxLife);
+        ctx.fillStyle = this.color;
+        ctx.globalAlpha = alpha;
+        ctx.fillRect(Math.floor(this.x - camX), Math.floor(this.y), this.size, this.size);
+        ctx.globalAlpha = 1;
+    }
+}
+
+class Bullet {
+    constructor(x, y, vx, vy, isPlayer, type = 'N') {
+        this.x = x;
+        this.y = y;
+        this.vx = vx;
+        this.vy = vy;
+        this.isPlayer = isPlayer;
+        this.type = type; // 'N' Normal, 'S' Spread, 'M' Machine, 'L' Laser, 'E' Enemy
+        this.active = true;
+        this.damage = type === 'L' ? 3 : (type === 'S' ? 1.5 : 1);
+        this.pierce = type === 'L';
+        this.hitIds = new Set();
+    }
+    update(camX) {
+        this.x += this.vx;
+        this.y += this.vy;
+        if (this.x < camX - 40 || this.x > camX + GAME_WIDTH + 40 || this.y < -40 || this.y > GAME_HEIGHT + 40) {
+            this.active = false;
+        }
+    }
+    draw(ctx, camX) {
+        const sx = Math.floor(this.x - camX);
+        const sy = Math.floor(this.y);
+        if (!this.isPlayer) {
+            // Peluru musuh bulat berkedip merah-oranye
+            ctx.fillStyle = (Math.floor(Date.now() / 60) % 2 === 0) ? '#ef4444' : '#facc15';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(sx - 1, sy - 1, 2, 2);
+            return;
+        }
+
+        if (this.type === 'L') {
+            // Laser biru terang memanjang
+            ctx.fillStyle = '#06b6d4';
+            ctx.fillRect(sx - 10, sy - 2, 20, 4);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(sx - 8, sy - 1, 16, 2);
+        } else if (this.type === 'S') {
+            // Spread Gun bola merah-putih besar
+            ctx.fillStyle = '#ef4444';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = '#fef08a';
+            ctx.beginPath();
+            ctx.arc(sx, sy, 2, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'M') {
+            // Machine gun oranye terang
+            ctx.fillStyle = '#f97316';
+            ctx.fillRect(sx - 4, sy - 2, 8, 4);
+            ctx.fillStyle = '#fef08a';
+            ctx.fillRect(sx - 2, sy - 1, 4, 2);
+        } else {
+            // Senjata standar kuning
+            ctx.fillStyle = '#facc15';
+            ctx.fillRect(sx - 3, sy - 2, 6, 4);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(sx - 1, sy - 1, 3, 2);
+        }
+    }
+}
+
+class PowerUpCapsule {
+    constructor(x, y, weaponType) {
+        this.x = x;
+        this.y = y;
+        this.startY = y;
+        this.vx = 1.6;
+        this.weaponType = weaponType; // 'S', 'M', 'L'
+        this.active = true;
+        this.dropped = false;
+        this.vy = 0;
+        this.timer = 0;
+        this.w = 22;
+        this.h = 14;
+    }
+    update(platforms, camX) {
+        this.timer += 0.08;
+        if (!this.dropped) {
+            // Terbang bergelombang sinus melintasi layar
+            this.x += this.vx;
+            this.y = this.startY + Math.sin(this.timer) * 22;
+            if (this.x > camX + GAME_WIDTH + 60) {
+                this.active = false;
+            }
+        } else {
+            // Jatuh ke platform setelah kapsul ditembak
+            this.vy = Math.min(this.vy + 0.25, 4);
+            this.y += this.vy;
+            for (const p of platforms) {
+                if (this.x + this.w > p.x && this.x < p.x + p.w &&
+                    this.y + this.h >= p.y && this.y + this.h - this.vy <= p.y + 8) {
+                    this.y = p.y - this.h;
+                    this.vy = 0;
+                }
+            }
+            if (this.y > GAME_HEIGHT + 30) this.active = false;
+        }
+    }
+    draw(ctx, camX) {
+        const sx = Math.floor(this.x - camX);
+        const sy = Math.floor(this.y);
+        if (!this.dropped) {
+            // Kapsul terbang bersayap merah-perak
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(sx, sy + 2, this.w, this.h - 4);
+            ctx.fillStyle = (Math.floor(Date.now() / 100) % 2 === 0) ? '#ef4444' : '#f59e0b';
+            ctx.fillRect(sx + 5, sy, this.w - 10, this.h);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(sx + 8, sy + 4, 6, 6);
+        } else {
+            // Lencana huruf senjata (Falcon / Eagle emblem)
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(sx, sy, 22, 16);
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(sx + 1, sy + 1, 20, 14);
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '10px "Press Start 2P"';
+            ctx.textAlign = 'center';
+            ctx.fillText(this.weaponType, sx + 11, sy + 13);
+            ctx.textAlign = 'left';
+        }
+    }
+}
+
+class Player {
+    constructor(x, y) {
+        this.x = x;
+        this.y = y;
+        this.w = 18;
+        this.h = 38;
+        this.vx = 0;
+        this.vy = 0;
+        this.speed = 2.4;
+        this.jumpForce = -6.8;
+        this.gravity = 0.28;
+        this.grounded = false;
+        this.facing = 1; // 1 = kanan, -1 = kiri
+        this.aimX = 1;
+        this.aimY = 0;
+        this.crouching = false;
+        this.weapon = 'N'; // 'N', 'S', 'M', 'L'
+        this.fireCooldown = 0;
+        this.invincible = 120; // frame kebal saat baru muncul
+        this.dead = false;
+        this.respawnTimer = 0;
+        this.animFrame = 0;
+        this.spinAngle = 0;
+    }
+
+    update(platforms, camX, bullets) {
+        if (this.dead) {
+            this.respawnTimer--;
+            if (this.respawnTimer <= 0) {
+                if (game.lives > 0) {
+                    this.respawn(camX);
+                } else {
+                    game.endGame(false);
+                }
+            }
+            return;
+        }
+
+        if (this.invincible > 0) this.invincible--;
+        if (this.fireCooldown > 0) this.fireCooldown--;
+
+        // Gerak horizontal
+        this.vx = 0;
+        if (keys.left) {
+            this.vx = -this.speed;
+            this.facing = -1;
+        }
+        if (keys.right) {
+            this.vx = this.speed;
+            this.facing = 1;
+        }
+
+        // Tiarap (crouch) saat di tanah dan tidak bergerak horizontal
+        this.crouching = (this.grounded && keys.down && !keys.left && !keys.right);
+
+        // Arah bidikan 8-arah
+        if (this.crouching) {
+            this.aimX = this.facing;
+            this.aimY = 0;
+        } else {
+            let ax = 0;
+            let ay = 0;
+            if (keys.left) ax = -1;
+            else if (keys.right) ax = 1;
+            if (keys.up) ay = -1;
+            else if (keys.down && !this.grounded) ay = 1;
+
+            if (ax === 0 && ay === 0) {
+                ax = this.facing;
+            }
+            this.aimX = ax;
+            this.aimY = ay;
+        }
+
+        // Lompat & Turun dari platform tinggi (Down + Jump)
+        if (jumpPressedJustNow) {
+            jumpPressedJustNow = false;
+            if (this.grounded) {
+                if (keys.down && this.y < 290) {
+                    // Turun menembus platform atas
+                    this.y += 6;
+                    this.grounded = false;
+                } else {
+                    this.vy = this.jumpForce;
+                    this.grounded = false;
+                    audio.playJump();
+                }
+            }
+        }
+
+        // Terapkan kecepatan & gravitasi
+        this.x += this.vx;
+        // Batasi agar pemain tidak keluar kiri layar kamera
+        if (this.x < camX + 8) this.x = camX + 8;
+        if (this.x > game.levelLength - 40) this.x = game.levelLength - 40;
+
+        const prevBottom = this.y + this.h;
+        this.vy += this.gravity;
+        if (this.vy > 7) this.vy = 7;
+        this.y += this.vy;
+
+        // Kolisi satu arah (one-way) dengan platform
+        this.grounded = false;
+        if (this.vy >= 0) {
+            for (const p of platforms) {
+                if (this.x + this.w - 4 > p.x && this.x + 4 < p.x + p.w) {
+                    if (prevBottom <= p.y + 6 && this.y + this.h >= p.y) {
+                        this.y = p.y - this.h;
+                        this.vy = 0;
+                        this.grounded = true;
+                        break;
+                    }
+                }
+            }
+        }
+
+        // Jatuh ke jurang/air dalam
+        if (this.y > GAME_HEIGHT + 20) {
+            this.hit();
+        }
+
+        // Animasi lari atau salto lompat
+        if (!this.grounded) {
+            this.spinAngle += 0.38 * this.facing;
+        } else {
+            this.spinAngle = 0;
+            if (this.vx !== 0) {
+                this.animFrame += 0.22;
+            } else {
+                this.animFrame = 0;
+            }
+        }
+
+        // Menembak
+        if (keys.shoot && this.fireCooldown <= 0) {
+            this.shoot(bullets);
+        }
+    }
+
+    shoot(bullets) {
+        const len = Math.hypot(this.aimX, this.aimY) || 1;
+        const dirX = this.aimX / len;
+        const dirY = this.aimY / len;
+
+        // Titik keluar peluru dari moncong senapan
+        const muzzleX = this.x + this.w / 2 + dirX * 14;
+        const muzzleY = this.crouching ? (this.y + 26) : (this.y + 15 + dirY * 10);
+
+        if (this.weapon === 'S') {
+            // Spread Gun: 5 peluru menyebar membentuk kipas!
+            const baseAngle = Math.atan2(dirY, dirX);
+            const angles = [-0.32, -0.16, 0, 0.16, 0.32];
+            const spd = 6.2;
+            angles.forEach(offset => {
+                const a = baseAngle + offset;
+                bullets.push(new Bullet(muzzleX, muzzleY, Math.cos(a) * spd, Math.sin(a) * spd, true, 'S'));
+            });
+            this.fireCooldown = 16;
+        } else if (this.weapon === 'M') {
+            // Machine Gun: tembakan cepat
+            const spd = 7.2;
+            bullets.push(new Bullet(muzzleX, muzzleY, dirX * spd, dirY * spd, true, 'M'));
+            this.fireCooldown = 7;
+        } else if (this.weapon === 'L') {
+            // Laser: sangat cepat dan menembus musuh
+            const spd = 9.0;
+            bullets.push(new Bullet(muzzleX, muzzleY, dirX * spd, dirY * spd, true, 'L'));
+            this.fireCooldown = 14;
+        } else {
+            // Normal Rifle
+            const spd = 6.0;
+            bullets.push(new Bullet(muzzleX, muzzleY, dirX * spd, dirY * spd, true, 'N'));
+            this.fireCooldown = 12;
+        }
+
+        audio.playShoot(this.weapon);
+    }
+
+    hit() {
+        if (this.invincible > 0 || this.dead) return;
+        this.dead = true;
+        this.weapon = 'N'; // Reset senjata ke normal saat tertembak
+        game.lives--;
+        game.shake = 12;
+        audio.playPlayerHit();
+        spawnExplosion(this.x + this.w / 2, this.y + this.h / 2, 22, '#ef4444');
+        this.respawnTimer = 75;
+    }
+
+    respawn(camX) {
+        this.dead = false;
+        this.x = camX + 60;
+        this.y = 40;
+        this.vx = 0;
+        this.vy = 0;
+        this.invincible = 150;
+    }
+
+    getHitbox() {
+        if (this.crouching) {
+            return { x: this.x + 1, y: this.y + 20, w: this.w - 2, h: 18 };
+        }
+        return { x: this.x + 3, y: this.y + 4, w: this.w - 6, h: this.h - 4 };
+    }
+
+    draw(ctx, camX) {
+        if (this.dead) return;
+        // Berkedip saat kebal (invincible)
+        if (this.invincible > 0 && Math.floor(this.invincible / 4) % 2 === 0) return;
+
+        const sx = Math.floor(this.x - camX);
+        const sy = Math.floor(this.y);
+
+        ctx.save();
+
+        // Animasi Salto saat melompat di udara
+        if (!this.grounded) {
+            ctx.translate(sx + this.w / 2, sy + this.h / 2);
+            ctx.rotate(this.spinAngle);
+            // Tubuh melingkar saat salto
+            ctx.fillStyle = '#2563eb'; // Celana biru komando
+            ctx.fillRect(-8, -8, 16, 16);
+            ctx.fillStyle = '#fca5a5'; // Kulit
+            ctx.fillRect(-5, -5, 10, 10);
+            ctx.fillStyle = '#dc2626'; // Ikat kepala merah
+            ctx.fillRect(-7, -3, 14, 3);
+            ctx.restore();
+            return;
+        }
+
+        // Mode Tiarap (Crouch)
+        if (this.crouching) {
+            // Badan mendatar
+            ctx.fillStyle = '#2563eb';
+            ctx.fillRect(sx - 4, sy + 26, 26, 8);
+            ctx.fillStyle = '#fca5a5';
+            ctx.fillRect(this.facing === 1 ? sx + 12 : sx - 4, sy + 21, 9, 8);
+            // Ikat kepala merah
+            ctx.fillStyle = '#dc2626';
+            ctx.fillRect(this.facing === 1 ? sx + 11 : sx - 5, sy + 22, 11, 3);
+            // Senapan
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(this.facing === 1 ? sx + 18 : sx - 14, sy + 25, 14, 4);
+            ctx.restore();
+            return;
+        }
+
+        // Berdiri / Berlari Normal
+        const legOffset = Math.sin(this.animFrame) * 5;
+
+        // Kaki (Celana Biru Klasik)
+        ctx.fillStyle = '#1d4ed8';
+        ctx.fillRect(sx + 4 + legOffset, sy + 22, 5, 14);
+        ctx.fillRect(sx + 9 - legOffset, sy + 22, 5, 14);
+        // Sepatu bot
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx + 3 + legOffset, sy + 34, 7, 4);
+        ctx.fillRect(sx + 8 - legOffset, sy + 34, 7, 4);
+
+        // Badan (Atasan tanpa lengan / rompi)
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillRect(sx + 3, sy + 10, 12, 13);
+        // Sabuk amunisi
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(sx + 3, sy + 20, 12, 3);
+
+        // Kepala & Rambut
+        ctx.fillStyle = '#fca5a5';
+        ctx.fillRect(sx + 4, sy + 1, 10, 9);
+        ctx.fillStyle = '#451a03';
+        ctx.fillRect(sx + 4, sy, 10, 3);
+        // Ikat Kepala Merah Ikonik
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(sx + 3, sy + 3, 12, 2);
+        // Ujung pita berkibar
+        ctx.fillRect(this.facing === 1 ? sx - 1 : sx + 15, sy + 4 + Math.sin(this.animFrame) * 1.5, 4, 2);
+
+        // Senapan mengikuti sudut 8-arah
+        ctx.translate(sx + this.w / 2, sy + 15);
+        const angle = Math.atan2(this.aimY, this.aimX);
+        ctx.rotate(angle);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(0, -2, 17, 4);
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(4, -3, 8, 2);
+
+        ctx.restore();
+    }
+}
+
+class Enemy {
+    constructor(x, y, type) {
+        this.x = x;
+        this.y = y;
+        this.type = type; // 'RUNNER', 'SNIPER', 'TURRET', 'DRONE'
+        this.active = true;
+        this.vx = 0;
+        this.vy = 0;
+        this.anim = 0;
+        this.shootTimer = 60 + Math.floor(Math.random() * 60);
+
+        if (type === 'RUNNER') {
+            this.w = 18;
+            this.h = 34;
+            this.hp = 1;
+            this.vx = -1.7;
+            this.score = 100;
+        } else if (type === 'SNIPER') {
+            this.w = 18;
+            this.h = 34;
+            this.hp = 2;
+            this.score = 200;
+        } else if (type === 'TURRET') {
+            this.w = 26;
+            this.h = 26;
+            this.hp = 6;
+            this.score = 500;
+        } else if (type === 'DRONE') {
+            this.w = 24;
+            this.h = 16;
+            this.hp = 2;
+            this.vx = -2.0;
+            this.startY = y;
+            this.score = 300;
+        }
+    }
+
+    update(player, platforms, camX, bullets) {
+        this.anim += 0.15;
+
+        if (this.type === 'RUNNER') {
+            this.x += this.vx;
+            this.vy += 0.28;
+            const prevBottom = this.y + this.h;
+            this.y += this.vy;
+            for (const p of platforms) {
+                if (this.x + this.w > p.x && this.x < p.x + p.w &&
+                    prevBottom <= p.y + 6 && this.y + this.h >= p.y) {
+                    this.y = p.y - this.h;
+                    this.vy = 0;
+                }
+            }
+            if (this.x < camX - 40 || this.y > GAME_HEIGHT + 30) this.active = false;
+        } else if (this.type === 'SNIPER') {
+            // Menembak ke arah pemain
+            this.shootTimer--;
+            if (this.shootTimer <= 0 && !player.dead) {
+                this.shootAtPlayer(player, bullets, 3.0);
+                this.shootTimer = 110;
+            }
+            if (this.x < camX - 40) this.active = false;
+        } else if (this.type === 'TURRET') {
+            // Meriam stasioner menembak 8-arah ke pemain
+            this.shootTimer--;
+            if (this.shootTimer <= 0 && !player.dead && Math.abs(this.x - player.x) < 340) {
+                this.shootAtPlayer(player, bullets, 3.2);
+                this.shootTimer = 95;
+            }
+            if (this.x < camX - 50) this.active = false;
+        } else if (this.type === 'DRONE') {
+            this.x += this.vx;
+            this.y = this.startY + Math.sin(this.anim * 0.7) * 18;
+            this.shootTimer--;
+            if (this.shootTimer <= 0 && !player.dead) {
+                bullets.push(new Bullet(this.x + 12, this.y + 16, 0, 2.8, false));
+                this.shootTimer = 85;
+            }
+            if (this.x < camX - 40) this.active = false;
+        }
+    }
+
+    shootAtPlayer(player, bullets, speed) {
+        const dx = (player.x + player.w / 2) - (this.x + this.w / 2);
+        const dy = (player.y + player.h / 2) - (this.y + this.h / 2);
+        const dist = Math.hypot(dx, dy) || 1;
+        bullets.push(new Bullet(
+            this.x + this.w / 2,
+            this.y + this.h / 2,
+            (dx / dist) * speed,
+            (dy / dist) * speed,
+            false
+        ));
+    }
+
+    takeDamage(dmg) {
+        this.hp -= dmg;
+        if (this.hp <= 0) {
+            this.active = false;
+            game.addScore(this.score);
+            audio.playExplosion(this.type === 'TURRET');
+            spawnExplosion(this.x + this.w / 2, this.y + this.h / 2, this.type === 'TURRET' ? 20 : 12, '#f97316');
+        }
+    }
+
+    draw(ctx, camX) {
+        const sx = Math.floor(this.x - camX);
+        const sy = Math.floor(this.y);
+
+        if (this.type === 'RUNNER' || this.type === 'SNIPER') {
+            const isSniper = this.type === 'SNIPER';
+            const leg = this.type === 'RUNNER' ? Math.sin(this.anim) * 4 : 0;
+            // Kaki
+            ctx.fillStyle = isSniper ? '#15803d' : '#991b1b';
+            ctx.fillRect(sx + 4 + leg, sy + 20, 4, 14);
+            ctx.fillRect(sx + 10 - leg, sy + 20, 4, 14);
+            // Badan seragam musuh
+            ctx.fillStyle = isSniper ? '#166534' : '#dc2626';
+            ctx.fillRect(sx + 3, sy + 8, 12, 13);
+            // Helm / Kepala
+            ctx.fillStyle = '#fca5a5';
+            ctx.fillRect(sx + 5, sy + 2, 8, 6);
+            ctx.fillStyle = isSniper ? '#14532d' : '#7f1d1d';
+            ctx.fillRect(sx + 4, sy, 10, 3);
+            if (isSniper) {
+                // Senapan Sniper
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(sx - 6, sy + 12, 14, 3);
+            }
+        } else if (this.type === 'TURRET') {
+            // Kubah meriam baja
+            ctx.fillStyle = '#475569';
+            ctx.fillRect(sx, sy + 4, this.w, this.h - 4);
+            ctx.fillStyle = '#94a3b8';
+            ctx.fillRect(sx + 3, sy + 2, this.w - 6, this.h - 6);
+            // Inti sensor merah menyala
+            ctx.fillStyle = (Math.floor(Date.now() / 150) % 2 === 0) ? '#ef4444' : '#facc15';
+            ctx.beginPath();
+            ctx.arc(sx + this.w / 2, sy + this.h / 2, 5, 0, Math.PI * 2);
+            ctx.fill();
+        } else if (this.type === 'DRONE') {
+            // Pesawat nirawak tempur
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(sx + 2, sy + 4, 20, 8);
+            ctx.fillStyle = '#ef4444';
+            ctx.fillRect(sx + 8, sy + 6, 8, 4);
+            // Baling-baling
+            ctx.fillStyle = '#e2e8f0';
+            const rotorW = (Math.floor(Date.now() / 40) % 2 === 0) ? 22 : 8;
+            ctx.fillRect(sx + 12 - rotorW / 2, sy, rotorW, 2);
+        }
+    }
+}
+
+class BossWall {
+    constructor(x) {
+        this.x = x;
+        this.y = 70;
+        this.w = 130;
+        this.h = 250;
+        this.active = true;
+        this.defeated = false;
+        this.deathTimer = 0;
+
+        // 3 Titik lemah klasik ala tembok markas Contra!
+        this.parts = [
+            { id: 'TOP_TURRET', rx: 22, ry: 55, w: 26, h: 24, hp: 35, maxHp: 35, timer: 60 },
+            { id: 'BOT_TURRET', rx: 22, ry: 115, w: 26, h: 24, hp: 35, maxHp: 35, timer: 95 },
+            { id: 'CORE', rx: 14, ry: 175, w: 34, h: 42, hp: 70, maxHp: 70, timer: 45 }
+        ];
+    }
+
+    update(player, bullets) {
+        if (this.defeated) {
+            this.deathTimer--;
+            if (this.deathTimer % 6 === 0) {
+                const rx = this.x + Math.random() * this.w;
+                const ry = this.y + Math.random() * this.h;
+                spawnExplosion(rx, ry, 18, '#facc15');
+                audio.playExplosion(true);
+                game.shake = 8;
+            }
+            if (this.deathTimer <= 0) {
+                this.active = false;
+                game.endGame(true);
+            }
+            return;
+        }
+
+        let aliveCount = 0;
+        this.parts.forEach(part => {
+            if (part.hp > 0) {
+                aliveCount++;
+                part.timer--;
+                if (part.timer <= 0 && !player.dead) {
+                    const px = this.x + part.rx;
+                    const py = this.y + part.ry + part.h / 2;
+                    if (part.id === 'CORE') {
+                        // Inti boss menembakkan 3 bola plasma menyebar
+                        [-0.25, 0, 0.25].forEach(ang => {
+                            bullets.push(new Bullet(px, py, -Math.cos(ang) * 3.4, Math.sin(ang) * 3.4, false));
+                        });
+                        part.timer = 110;
+                    } else {
+                        // Meriam membidik pemain
+                        const dx = (player.x + 9) - px;
+                        const dy = (player.y + 18) - py;
+                        const d = Math.hypot(dx, dy) || 1;
+                        bullets.push(new Bullet(px, py, (dx / d) * 3.2, (dy / d) * 3.2, false));
+                        part.timer = 90;
+                    }
+                }
+            }
+        });
+
+        if (aliveCount === 0 && !this.defeated) {
+            this.defeated = true;
+            this.deathTimer = 110;
+            game.addScore(5000);
+            audio.stopBGM();
+        }
+    }
+
+    draw(ctx, camX) {
+        const sx = Math.floor(this.x - camX);
+        const sy = Math.floor(this.y);
+
+        // Struktur baja benteng raksasa
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(sx, sy, this.w, this.h);
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(sx + 8, sy + 8, this.w - 8, this.h - 16);
+
+        // Garis panel mekanik
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(sx + 4, sy + 4, this.w - 4, this.h - 8);
+        ctx.beginPath();
+        ctx.moveTo(sx, sy + 95);
+        ctx.lineTo(sx + this.w, sy + 95);
+        ctx.moveTo(sx, sy + 155);
+        ctx.lineTo(sx + this.w, sy + 155);
+        ctx.stroke();
+
+        // Gambar setiap bagian (meriam & inti berdenyut)
+        this.parts.forEach(part => {
+            const px = sx + part.rx;
+            const py = sy + part.ry;
+            if (part.hp > 0) {
+                if (part.id === 'CORE') {
+                    // Inti Alien-Mekanik berdenyut merah
+                    const pulse = Math.sin(Date.now() / 100) * 3;
+                    ctx.fillStyle = '#7f1d1d';
+                    ctx.fillRect(px - 2, py - 2, part.w + 4, part.h + 4);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath();
+                    ctx.ellipse(px + part.w / 2, py + part.h / 2, (part.w / 2) + pulse, (part.h / 2) + pulse, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(px + part.w / 2, py + part.h / 2, 7, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    // Meriam dinding
+                    ctx.fillStyle = '#64748b';
+                    ctx.fillRect(px, py, part.w, part.h);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(px - 10, py + 8, 12, 8);
+                    ctx.fillStyle = '#f97316';
+                    ctx.fillRect(px + 8, py + 7, 8, 10);
+                }
+            } else {
+                // Bekas ledakan hangus
+                ctx.fillStyle = '#090a0f';
+                ctx.fillRect(px, py, part.w, part.h);
+            }
+        });
+    }
+}
+
+// ============================================================================
+// 4. FUNGSI PEMBANTU & LEVEL GENERATOR
+// ============================================================================
+let particles = [];
+function spawnExplosion(x, y, count, mainColor) {
+    const colors = [mainColor, '#facc15', '#ffffff', '#dc2626'];
+    for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 1 + Math.random() * 3.5;
+        particles.push(new Particle(
+            x, y,
+            Math.cos(angle) * speed,
+            Math.sin(angle) * speed - 1,
+            colors[i % colors.length],
+            2 + Math.floor(Math.random() * 3),
+            18 + Math.floor(Math.random() * 16)
+        ));
+    }
+}
+
+function rectIntersect(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// ============================================================================
+// 5. PENGENDALI UTAMA PERMAINAN (GAME ENGINE)
+// ============================================================================
+class ContraGame {
+    constructor() {
+        this.state = 'TITLE'; // 'TITLE', 'PLAYING', 'PAUSED', 'ENDED'
+        this.score = 0;
+        this.highScore = parseInt(localStorage.getItem('kontra_highscore') || '10000', 10);
+        this.nextExtraLife = 10000;
+        this.lives = 3;
+        this.camX = 0;
+        this.levelLength = 3400;
+        this.shake = 0;
+        this.bossSpawned = false;
+
+        this.player = null;
+        this.platforms = [];
+        this.bullets = [];
+        this.enemies = [];
+        this.capsules = [];
+        this.boss = null;
+        this.spawnTriggers = [];
+        this.runnerSpawnTimer = 90;
+    }
+
+    buildLevel() {
+        this.platforms = [
+            // Zona 1: Hutan & Jembatan (0 - 1100)
+            { x: 0, y: 315, w: 680, h: 45, type: 'GROUND' },
+            { x: 140, y: 235, w: 140, h: 14, type: 'LEDGE' },
+            { x: 330, y: 175, w: 130, h: 14, type: 'LEDGE' },
+            { x: 500, y: 240, w: 120, h: 14, type: 'LEDGE' },
+            // Jembatan Gantung di atas air
+            { x: 710, y: 295, w: 260, h: 16, type: 'BRIDGE' },
+            { x: 760, y: 210, w: 150, h: 14, type: 'LEDGE' },
+
+            // Zona 2: Tebing Air Terjun (1010 - 2200)
+            { x: 1010, y: 315, w: 580, h: 45, type: 'GROUND' },
+            { x: 1080, y: 235, w: 130, h: 14, type: 'LEDGE' },
+            { x: 1250, y: 165, w: 150, h: 14, type: 'LEDGE' },
+            { x: 1430, y: 230, w: 130, h: 14, type: 'LEDGE' },
+            // Batu loncatan
+            { x: 1630, y: 280, w: 90, h: 14, type: 'LEDGE' },
+            { x: 1760, y: 230, w: 90, h: 14, type: 'LEDGE' },
+            { x: 1890, y: 280, w: 110, h: 14, type: 'LEDGE' },
+
+            // Zona 3: Gerbang Markas Musuh & Arena Boss (2040 - 3400)
+            { x: 2040, y: 315, w: 1360, h: 45, type: 'BASE' },
+            { x: 2150, y: 235, w: 160, h: 14, type: 'LEDGE' },
+            { x: 2370, y: 175, w: 160, h: 14, type: 'LEDGE' },
+            { x: 2600, y: 235, w: 160, h: 14, type: 'LEDGE' },
+            // Platform strategis untuk melawan Boss
+            { x: 2860, y: 245, w: 130, h: 14, type: 'LEDGE' },
+            { x: 3020, y: 185, w: 120, h: 14, type: 'LEDGE' }
+        ];
+
+        // Pemicu kemunculan musuh & kapsul senjata saat kamera maju
+        this.spawnTriggers = [
+            { triggerX: 120, done: false, fn: () => this.capsules.push(new PowerUpCapsule(this.camX - 10, 95, 'S')) },
+            { triggerX: 280, done: false, fn: () => this.enemies.push(new Enemy(620, 281, 'SNIPER')) },
+            { triggerX: 460, done: false, fn: () => this.enemies.push(new Enemy(880, 269, 'TURRET')) },
+            { triggerX: 650, done: false, fn: () => this.capsules.push(new PowerUpCapsule(this.camX - 10, 85, 'M')) },
+            { triggerX: 820, done: false, fn: () => {
+                this.enemies.push(new Enemy(1260, 131, 'SNIPER'));
+                this.enemies.push(new Enemy(1350, 90, 'DRONE'));
+            }},
+            { triggerX: 1120, done: false, fn: () => this.enemies.push(new Enemy(1520, 289, 'TURRET')) },
+            { triggerX: 1350, done: false, fn: () => this.capsules.push(new PowerUpCapsule(this.camX - 10, 90, 'L')) },
+            { triggerX: 1580, done: false, fn: () => {
+                this.enemies.push(new Enemy(1960, 80, 'DRONE'));
+                this.enemies.push(new Enemy(2180, 201, 'SNIPER'));
+            }},
+            { triggerX: 1920, done: false, fn: () => {
+                this.enemies.push(new Enemy(2420, 141, 'SNIPER'));
+                this.enemies.push(new Enemy(2520, 289, 'TURRET'));
+            }},
+            { triggerX: 2220, done: false, fn: () => this.capsules.push(new PowerUpCapsule(this.camX - 10, 95, 'S')) },
+            { triggerX: 2450, done: false, fn: () => {
+                this.enemies.push(new Enemy(2740, 289, 'TURRET'));
+                this.enemies.push(new Enemy(2820, 75, 'DRONE'));
+            }}
+        ];
+    }
+
+    startGame() {
+        audio.init();
+        this.state = 'PLAYING';
+        this.score = 0;
+        this.nextExtraLife = 10000;
+        this.lives = konamiActive ? 30 : 3;
+        this.camX = 0;
+        this.shake = 0;
+        this.bossSpawned = false;
+        this.bullets = [];
+        this.enemies = [];
+        this.capsules = [];
+        this.boss = null;
+        particles = [];
+
+        this.buildLevel();
+        this.player = new Player(60, 180);
+
+        document.getElementById('screen-title').classList.add('hidden');
+        document.getElementById('screen-pause').classList.add('hidden');
+        document.getElementById('screen-end').classList.add('hidden');
+        document.getElementById('stage-indicator').textContent = 'STAGE 1: RED JUNGLE';
+
+        audio.startBGM(false);
+    }
+
+    togglePause() {
+        if (this.state === 'PLAYING') {
+            this.state = 'PAUSED';
+            document.getElementById('screen-pause').classList.remove('hidden');
+        } else if (this.state === 'PAUSED') {
+            this.state = 'PLAYING';
+            document.getElementById('screen-pause').classList.add('hidden');
+        }
+    }
+
+    addScore(pts) {
+        this.score += pts;
+        if (this.score > this.highScore) {
+            this.highScore = this.score;
+            localStorage.setItem('kontra_highscore', this.highScore.toString());
+        }
+        if (this.score >= this.nextExtraLife) {
+            this.lives++;
+            this.nextExtraLife += 10000;
+            audio.playPowerUp(true);
+        }
+    }
+
+    endGame(victory) {
+        this.state = 'ENDED';
+        audio.stopBGM();
+
+        const titleEl = document.getElementById('end-title');
+        const subEl = document.getElementById('end-subtitle');
+        if (victory) {
+            titleEl.textContent = 'STAGE CLEAR!';
+            titleEl.className = 'text-2xl sm:text-4xl font-bold text-emerald-400 mb-3';
+            subEl.textContent = 'Enemy defense fortress destroyed. Outstanding work, Commando!';
+            audio.playPowerUp(true);
+        } else {
+            titleEl.textContent = 'GAME OVER';
+            titleEl.className = 'text-2xl sm:text-4xl font-bold text-red-500 mb-3';
+            subEl.textContent = 'Enemy forces proved too strong. Regroup and strike back!';
+        }
+
+        document.getElementById('final-score').textContent = this.score;
+        document.getElementById('final-highscore').textContent = this.highScore;
+        document.getElementById('screen-end').classList.remove('hidden');
+    }
+
+    update() {
+        if (this.state !== 'PLAYING') return;
+
+        if (this.shake > 0) this.shake--;
+
+        // Update Player
+        this.player.update(this.platforms, this.camX, this.bullets);
+
+        // Camera scrolls forward following player (no backtracking like classic Contra)
+        const bossArenaX = this.levelLength - GAME_WIDTH;
+        if (!this.bossSpawned) {
+            const targetCam = this.player.x - GAME_WIDTH * 0.38;
+            if (targetCam > this.camX) {
+                this.camX = Math.min(targetCam, bossArenaX);
+            }
+            if (this.camX >= bossArenaX - 10) {
+                this.camX = bossArenaX;
+                this.bossSpawned = true;
+                this.boss = new BossWall(this.levelLength - 135);
+                document.getElementById('stage-indicator').textContent = 'WARNING: BASE BOSS!';
+                audio.startBGM(true);
+            }
+        }
+
+        // Update zone indicator
+        if (!this.bossSpawned) {
+            if (this.camX > 2000) {
+                document.getElementById('stage-indicator').textContent = 'ZONE 3: ENEMY BASE';
+            } else if (this.camX > 980) {
+                document.getElementById('stage-indicator').textContent = 'ZONE 2: WATERFALL';
+            }
+        }
+
+        // Update indikator zona
+        if (!this.bossSpawned) {
+            if (this.camX > 2000) {
+                document.getElementById('stage-indicator').textContent = 'ZONA 3: MARKAS MUSUH';
+            } else if (this.camX > 980) {
+                document.getElementById('stage-indicator').textContent = 'ZONA 2: AIR TERJUN';
+            }
+        }
+
+        // Jalankan pemicu musuh & kapsul
+        for (const trig of this.spawnTriggers) {
+            if (!trig.done && this.camX >= trig.triggerX) {
+                trig.done = true;
+                trig.fn();
+            }
+        }
+
+        // Munculkan prajurit musuh yang berlari secara berkala
+        if (!this.bossSpawned) {
+            this.runnerSpawnTimer--;
+            if (this.runnerSpawnTimer <= 0) {
+                const spawnX = this.camX + GAME_WIDTH + 20;
+                // Pastikan ada pijakan di titik kemunculan
+                const hasGround = this.platforms.some(p => spawnX >= p.x && spawnX <= p.x + p.w && p.y >= 290);
+                if (hasGround) {
+                    this.enemies.push(new Enemy(spawnX, 275, 'RUNNER'));
+                }
+                this.runnerSpawnTimer = 85 + Math.floor(Math.random() * 65);
+            }
+        }
+
+        // Update Kapsul Power-Up
+        for (const cap of this.capsules) {
+            cap.update(this.platforms, this.camX);
+            // Pemain mengambil lencana senjata
+            if (cap.active && cap.dropped && !this.player.dead) {
+                if (rectIntersect(this.player.getHitbox(), { x: cap.x, y: cap.y, w: cap.w, h: cap.h })) {
+                    this.player.weapon = cap.weaponType;
+                    cap.active = false;
+                    this.addScore(1000);
+                    audio.playPowerUp(false);
+                }
+            }
+        }
+        this.capsules = this.capsules.filter(c => c.active);
+
+        // Update Musuh
+        for (const enemy of this.enemies) {
+            enemy.update(this.player, this.platforms, this.camX, this.bullets);
+            if (enemy.active && !this.player.dead) {
+                if (rectIntersect(this.player.getHitbox(), { x: enemy.x + 2, y: enemy.y + 2, w: enemy.w - 4, h: enemy.h - 4 })) {
+                    this.player.hit();
+                }
+            }
+        }
+        this.enemies = this.enemies.filter(e => e.active);
+
+        // Update Boss
+        if (this.boss && this.boss.active) {
+            this.boss.update(this.player, this.bullets);
+        }
+
+        // Update Peluru & Deteksi Tumbukan
+        for (const b of this.bullets) {
+            b.update(this.camX);
+            if (!b.active) continue;
+
+            if (b.isPlayer) {
+                // 1. Cek kena kapsul terbang
+                for (const cap of this.capsules) {
+                    if (cap.active && !cap.dropped && rectIntersect({ x: b.x - 4, y: b.y - 4, w: 8, h: 8 }, { x: cap.x, y: cap.y, w: cap.w, h: cap.h })) {
+                        cap.dropped = true;
+                        cap.vy = -2.5;
+                        if (!b.pierce) b.active = false;
+                        audio.playExplosion(false);
+                        spawnExplosion(cap.x + 10, cap.y + 7, 8, '#facc15');
+                        break;
+                    }
+                }
+                if (!b.active) continue;
+
+                // 2. Cek kena musuh biasa
+                for (const enemy of this.enemies) {
+                    if (enemy.active && !b.hitIds.has(enemy) && rectIntersect({ x: b.x - 4, y: b.y - 4, w: 8, h: 8 }, { x: enemy.x, y: enemy.y, w: enemy.w, h: enemy.h })) {
+                        b.hitIds.add(enemy);
+                        enemy.takeDamage(b.damage);
+                        if (!b.pierce) {
+                            b.active = false;
+                            break;
+                        }
+                    }
+                }
+                if (!b.active) continue;
+
+                // 3. Cek kena titik lemah Boss
+                if (this.boss && this.boss.active && !this.boss.defeated) {
+                    for (const part of this.boss.parts) {
+                        if (part.hp > 0 && !b.hitIds.has(part)) {
+                            const partBox = { x: this.boss.x + part.rx, y: this.boss.y + part.ry, w: part.w, h: part.h };
+                            if (rectIntersect({ x: b.x - 4, y: b.y - 4, w: 8, h: 8 }, partBox)) {
+                                b.hitIds.add(part);
+                                part.hp -= b.damage;
+                                spawnExplosion(b.x, b.y, 4, '#ffffff');
+                                if (part.hp <= 0) {
+                                    part.hp = 0;
+                                    this.addScore(1500);
+                                    this.shake = 10;
+                                    audio.playExplosion(true);
+                                    spawnExplosion(partBox.x + part.w / 2, partBox.y + part.h / 2, 25, '#ef4444');
+                                }
+                                if (!b.pierce) {
+                                    b.active = false;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Peluru musuh kena pemain
+                if (!this.player.dead && rectIntersect({ x: b.x - 3, y: b.y - 3, w: 6, h: 6 }, this.player.getHitbox())) {
+                    b.active = false;
+                    this.player.hit();
+                }
+            }
+        }
+        this.bullets = this.bullets.filter(b => b.active);
+
+        // Update Partikel Ledakan
+        for (const p of particles) p.update();
+        particles = particles.filter(p => p.life > 0);
+    }
+
+    drawBackground(ctx) {
+        // Langit senja tropis retro
+        const skyGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+        skyGrad.addColorStop(0, '#090d16');
+        skyGrad.addColorStop(0.55, '#1e1b4b');
+        skyGrad.addColorStop(1, '#31102f');
+        ctx.fillStyle = skyGrad;
+        ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+        // Pegunungan jauh (Parallax 0.2x)
+        ctx.fillStyle = '#172554';
+        const mtnOffset = -(this.camX * 0.2) % 320;
+        for (let i = -1; i < 4; i++) {
+            const mx = mtnOffset + i * 320;
+            ctx.beginPath();
+            ctx.moveTo(mx, 315);
+            ctx.lineTo(mx + 110, 120);
+            ctx.lineTo(mx + 220, 315);
+            ctx.fill();
+        }
+
+        // Siluet Pepohonan Hutan (Parallax 0.5x)
+        ctx.fillStyle = '#064e3b';
+        const treeOffset = -(this.camX * 0.5) % 160;
+        for (let i = -1; i < 6; i++) {
+            const tx = treeOffset + i * 160;
+            // Batang pohon
+            ctx.fillStyle = '#1c1917';
+            ctx.fillRect(tx + 35, 110, 16, 210);
+            // Daun rimbun atas
+            ctx.fillStyle = '#065f46';
+            ctx.fillRect(tx, 75, 86, 42);
+            ctx.fillStyle = '#047857';
+            ctx.fillRect(tx + 12, 60, 62, 22);
+        }
+
+        // Air Terjun & Sungai Beranimasi di bagian bawah
+        const waterAnim = Math.floor(Date.now() / 120) % 16;
+        ctx.fillStyle = '#0284c7';
+        ctx.fillRect(0, 336, GAME_WIDTH, 24);
+        ctx.fillStyle = '#38bdf8';
+        for (let wx = -16 + waterAnim; wx < GAME_WIDTH; wx += 32) {
+            ctx.fillRect(wx, 340, 16, 3);
+            ctx.fillRect(wx + 8, 348, 12, 3);
+        }
+    }
+
+    drawPlatforms(ctx) {
+        for (const p of this.platforms) {
+            if (p.x + p.w < this.camX - 20 || p.x > this.camX + GAME_WIDTH + 20) continue;
+            const sx = Math.floor(p.x - this.camX);
+            const sy = Math.floor(p.y);
+
+            if (p.type === 'BRIDGE') {
+                // Jembatan gantung kayu & besi merah
+                ctx.fillStyle = '#991b1b';
+                ctx.fillRect(sx, sy, p.w, p.h);
+                ctx.fillStyle = '#f59e0b';
+                for (let bx = sx; bx < sx + p.w; bx += 16) {
+                    ctx.fillRect(bx + 2, sy + 2, 12, 6);
+                }
+            } else if (p.type === 'BASE') {
+                // Lantai baja markas musuh
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(sx, sy, p.w, p.h);
+                ctx.fillStyle = '#64748b';
+                ctx.fillRect(sx, sy, p.w, 6);
+                ctx.fillStyle = '#eab308';
+                for (let hx = sx; hx < sx + p.w; hx += 32) {
+                    ctx.fillRect(hx, sy + 6, 16, 4);
+                }
+            } else {
+                // Tanah Hutan / Tebing Rumput
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(sx, sy + 5, p.w, p.h - 5);
+                ctx.fillStyle = '#16a34a';
+                ctx.fillRect(sx, sy, p.w, 6);
+                ctx.fillStyle = '#4ade80';
+                ctx.fillRect(sx, sy, p.w, 2);
+            }
+        }
+    }
+
+    drawHUD(ctx) {
+        // Semi-transparent dark bar for top HUD
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
+        ctx.fillRect(0, 0, GAME_WIDTH, 32);
+
+        ctx.font = '10px "Press Start 2P"';
+        // Player Score
+        ctx.fillStyle = '#f8fafc';
+        ctx.fillText(`SCORE: ${String(this.score).padStart(6, '0')}`, 14, 14);
+
+        // High Score
+        ctx.fillStyle = '#facc15';
+        ctx.fillText(`HI-SCORE: ${String(this.highScore).padStart(6, '0')}`, 235, 14);
+
+        // Remaining Lives
+        ctx.fillStyle = '#ef4444';
+        ctx.fillText(`LIVES: ${Math.max(0, this.lives)}`, 14, 28);
+
+        // Active Weapon Indicator
+        const weaponNames = {
+            'N': 'NORMAL',
+            'S': 'SPREAD [S]',
+            'M': 'MACHINE [M]',
+            'L': 'LASER [L]'
+        };
+        const weaponColors = {
+            'N': '#cbd5e1',
+            'S': '#f87171',
+            'M': '#fbbf24',
+            'L': '#38bdf8'
+        };
+        ctx.fillStyle = weaponColors[this.player ? this.player.weapon : 'N'];
+        ctx.fillText(`WEAPON: ${weaponNames[this.player ? this.player.weapon : 'N']}`, 235, 28);
+    }
+
+    draw() {
+        ctx.save();
+        // Efek getar layar (Screen Shake)
+        if (this.shake > 0) {
+            const dx = (Math.random() - 0.5) * this.shake;
+            const dy = (Math.random() - 0.5) * this.shake;
+            ctx.translate(dx, dy);
+        }
+
+        this.drawBackground(ctx);
+        this.drawPlatforms(ctx);
+
+        if (this.boss && this.boss.active) {
+            this.boss.draw(ctx, this.camX);
+        }
+
+        for (const cap of this.capsules) cap.draw(ctx, this.camX);
+        for (const enemy of this.enemies) enemy.draw(ctx, this.camX);
+        if (this.player) this.player.draw(ctx, this.camX);
+        for (const b of this.bullets) b.draw(ctx, this.camX);
+        for (const p of particles) p.draw(ctx, this.camX);
+
+        ctx.restore();
+
+        if (this.state === 'PLAYING' || this.state === 'PAUSED') {
+            this.drawHUD(ctx);
+        }
+    }
+}
+
+// ============================================================================
+// 6. INISIALISASI & LOOP UTAMA (60 FPS FIXED TIMESTEP)
+// ============================================================================
+const game = new ContraGame();
+setupVirtualControls();
+
+// Event tombol UI
+document.getElementById('btn-start').addEventListener('click', () => game.startGame());
+document.getElementById('btn-play-again').addEventListener('click', () => game.startGame());
+document.getElementById('btn-resume').addEventListener('click', () => game.togglePause());
+document.getElementById('btn-restart-pause').addEventListener('click', () => game.startGame());
+
+document.getElementById('btn-pause').addEventListener('click', () => {
+    if (game.state === 'PLAYING' || game.state === 'PAUSED') {
+        game.togglePause();
+    }
+});
+
+document.getElementById('btn-sound').addEventListener('click', (e) => {
+    const isOn = audio.toggle();
+    e.target.textContent = isOn ? '🔊 SOUND: ON' : '🔇 SOUND: OFF';
+    e.target.className = isOn
+        ? 'px-2 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-[9px] sm:text-[10px] text-emerald-400'
+        : 'px-2 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-600 rounded text-[9px] sm:text-[10px] text-slate-400';
+});
+
+let lastTime = 0;
+const step = 1000 / 60;
+let accumulator = 0;
+
+function gameLoop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const delta = timestamp - lastTime;
+    lastTime = timestamp;
+    accumulator += Math.min(delta, 100);
+
+    while (accumulator >= step) {
+        game.update();
+        accumulator -= step;
+    }
+
+    game.draw();
+    requestAnimationFrame(gameLoop);
+}
+
+window.onload = function () {
+    requestAnimationFrame(gameLoop);
+};
+</script>
+</body>
+</html>
